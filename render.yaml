@@ -1,0 +1,27 @@
+# Optional blueprint. Applying it creates a paid service and persistent disk.
+# Confirm your hosting plan in your own account before applying.
+services:
+  - type: web
+    name: korean-car-export
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: kce-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CATALOG_MODE
+        value: demo
+      - key: DATA_DIR
+        value: /data
+      - key: PORT
+        value: 3000
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: APP_ORIGIN
+        sync: false
