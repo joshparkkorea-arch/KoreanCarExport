@@ -14,7 +14,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: CATALOG_MODE
-        value: demo
+        value: preview
       - key: DATA_DIR
         value: /data
       - key: PORT

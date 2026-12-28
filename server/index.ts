@@ -12,6 +12,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { compare, hash } from "bcryptjs";
 import nodemailer from "nodemailer";
@@ -38,7 +39,11 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", ...(!isProd ? ["'unsafe-inline'"] : [])],
+        scriptSrc: [
+          "'self'",
+          "'wasm-unsafe-eval'",
+          ...(!isProd ? ["'unsafe-inline'"] : []),
+        ],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:"],
         connectSrc: ["'self'", ...(!isProd ? ["ws:"] : [])],
@@ -169,10 +174,22 @@ const exchangeRate = () => {
     throw new Error("Exchange rate expired");
   return r;
 };
+const storedVehicles = () =>
+  (db.prepare("SELECT data FROM vehicles").all() as Row[]).map(
+    (r) => JSON.parse(r.data) as Vehicle,
+  );
+const realCatalogue = () =>
+  process.env.CATALOG_MODE !== "demo" &&
+  (!!db
+    .prepare("SELECT value FROM meta WHERE key='catalog_source_active'")
+    .get() ||
+    !demoMode);
 const allVehicles = () =>
-  (db.prepare("SELECT data FROM vehicles").all() as Row[])
-    .map((r) => JSON.parse(r.data) as Vehicle)
-    .filter((v) => (demoMode ? v.demo : !v.demo));
+  storedVehicles().filter((v) =>
+    realCatalogue()
+      ? !v.demo && !!v.fetchedAt && Date.now() - Date.parse(v.fetchedAt) < 864e5
+      : v.demo,
+  );
 const findVehicle = (vehicleId: string) => {
   const v = allVehicles().find(
     (x) => x.id === vehicleId && x.inspectionVerified && x.available,
@@ -218,6 +235,7 @@ function snapshot(v: Vehicle, port: string, options: string[]) {
     vehicleName: `${v.make} ${v.model}`,
     year: v.year,
     photo: v.photo,
+    photos: publicVehicle(v, exchangeRate()).photos,
     location: v.location,
     demo: v.demo,
     expiresAt: new Date(Date.now() + 864e5).toISOString(),
@@ -284,7 +302,8 @@ async function notifyOwner(subject: string, body: string, v: Vehicle) {
 }
 app.get("/api/config", (req, res) =>
   res.json({
-    demo: demoMode,
+    demo: !realCatalogue(),
+    inventoryPreview: realCatalogue() && demoMode,
     csrf: req.session.csrf,
     user: userSafe(req),
     ports,
@@ -302,6 +321,7 @@ const vehicleDTO = (v: Vehicle) => {
   ) {
     d.canView3D = false;
     d.modelUrl = null;
+    d.modelStatus = "pending";
   }
   return d;
 };
@@ -315,6 +335,20 @@ app.get("/api/vehicles", (_req, res) =>
 app.get("/api/vehicles/:id", (req, res) =>
   res.json(vehicleDTO(findVehicle(req.params.id as string))),
 );
+app.get("/media/:file", (req, res) => {
+  const file = String(req.params.file);
+  if (!/^[a-f0-9]{32}\.webp$/.test(file)) return res.sendStatus(404);
+  const vehicle = allVehicles().find(
+    (v) =>
+      v.available &&
+      v.inspectionVerified &&
+      v.photos?.some((p) => p.file === file),
+  );
+  const path = resolve(dataDir, "photos", file);
+  if (!vehicle || !existsSync(path)) return res.sendStatus(404);
+  res.setHeader("Cache-Control", "private, max-age=60");
+  res.type("webp").sendFile(path, { dotfiles: "allow" });
+});
 app.get("/models/:file", (req, res) => {
   const file = String(req.params.file);
   if (!/^[a-zA-Z0-9_-]+\.glb$/.test(file)) return res.sendStatus(404);
@@ -324,7 +358,7 @@ app.get("/models/:file", (req, res) => {
   const path = resolve(dataDir, "models", file);
   if (!v || !existsSync(path)) return res.sendStatus(404);
   res.setHeader("Cache-Control", "private, max-age=60");
-  res.sendFile(path);
+  res.sendFile(path, { dotfiles: "allow" });
 });
 
 const authLimit = rateLimit({
@@ -636,7 +670,10 @@ app.get("/api/admin", admin, (req, res) =>
       .prepare("SELECT * FROM shipments ORDER BY created DESC LIMIT 500")
       .all(),
     freight: db.prepare("SELECT * FROM freight ORDER BY port,body").all(),
-    vehicles: allVehicles(),
+    vehicles: storedVehicles(),
+    catalogSync:
+      db.prepare("SELECT value FROM meta WHERE key='catalog_sync'").get() ||
+      null,
     notifications: db
       .prepare(
         "SELECT id,audience,recipient,subject,status,created FROM outbox ORDER BY created DESC LIMIT 100",
@@ -646,7 +683,7 @@ app.get("/api/admin", admin, (req, res) =>
     demo: demoMode,
     emailReady: mailReady(),
     paymentsReady: false,
-    feedReady: false,
+    feedReady: realCatalogue(),
   }),
 );
 app.patch("/api/admin/inquiries/:id", admin, (req, res) => {
@@ -729,6 +766,12 @@ app.post("/api/admin/freight", admin, async (req, res) => {
   }
   res.json({ ok: true, updated });
 });
+app.post("/api/admin/catalog/refresh", admin, (_req, res) => {
+  const started = refreshCatalogue();
+  res
+    .status(202)
+    .json({ started, status: started ? "refreshing" : "already_running" });
+});
 app.patch("/api/admin/vehicles/:id", admin, (req, res) => {
   const d = z.object({ available: z.boolean() }).parse(req.body);
   const row = db
@@ -773,18 +816,14 @@ app.post("/api/admin/shipments", admin, (req, res) => {
   const q = db.prepare("SELECT * FROM quotes WHERE id=?").get(d.quoteId) as
     Row | undefined;
   if (!q?.user_id)
-    return res
-      .status(400)
-      .json({
-        error: "Select a quotation belonging to a registered customer.",
-      });
+    return res.status(400).json({
+      error: "Select a quotation belonging to a registered customer.",
+    });
   if (!demoMode)
-    return res
-      .status(409)
-      .json({
-        error:
-          "Shipment booking requires a confirmed vehicle order and payment integration.",
-      });
+    return res.status(409).json({
+      error:
+        "Shipment booking requires a confirmed vehicle order and payment integration.",
+    });
   const sid = id();
   db.prepare(
     "INSERT INTO shipments(id,quote_id,user_id,vessel,etd,eta,created) VALUES(?,?,?,?,?,?,?)",
@@ -797,22 +836,18 @@ app.use("/api", (_req, res) =>
 );
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof z.ZodError)
-    return res
-      .status(400)
-      .json({
-        error: err.issues
-          .map((x) => `${x.path.join(".")}: ${x.message}`)
-          .join("; "),
-      });
+    return res.status(400).json({
+      error: err.issues
+        .map((x) => `${x.path.join(".")}: ${x.message}`)
+        .join("; "),
+    });
   const e = err as Error & { status?: number };
   console.error(e.name, e.message);
-  res
-    .status(e.status || 400)
-    .json({
-      error: e.status
-        ? e.message
-        : "Unable to complete this request. Check your input or try again.",
-    });
+  res.status(e.status || 400).json({
+    error: e.status
+      ? e.message
+      : "Unable to complete this request. Check your input or try again.",
+  });
 });
 if (isProd) {
   app.use(express.static(resolve("dist"), { index: false, maxAge: "1h" }));
@@ -840,3 +875,38 @@ app.listen(port, "0.0.0.0", (error?: Error) => {
     `Korean Car Export running on port ${port}; catalog=${demoMode ? "demonstration" : "live"}`,
   );
 });
+
+let syncRunning = false;
+function refreshCatalogue() {
+  if (syncRunning) return false;
+  syncRunning = true;
+  const child = spawn(
+    "python3",
+    [resolve("scripts/sync_catalog.py"), "--limit", "8"],
+    {
+      cwd: process.cwd(),
+      env: { ...process.env, DATA_DIR: dataDir },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  child.stdout.on("data", () => {});
+  child.stderr.on("data", () => {});
+  child.on("error", () => {
+    syncRunning = false;
+    console.error("Catalogue refresh could not start");
+  });
+  child.on("close", (code) => {
+    syncRunning = false;
+    if (code)
+      console.error(
+        "Catalogue refresh incomplete; retaining recent verified records",
+      );
+  });
+  return true;
+}
+if (process.env.CATALOG_MODE !== "demo") {
+  const timer = setInterval(() => {
+    if (realCatalogue()) refreshCatalogue();
+  }, 15 * 60_000);
+  timer.unref();
+}

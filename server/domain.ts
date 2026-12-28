@@ -11,7 +11,7 @@ export interface Vehicle {
   location: string;
   color: string;
   engine: string;
-  seats: number;
+  seats: number | null;
   korean: boolean;
   commercial: boolean;
   supercar: boolean;
@@ -19,7 +19,22 @@ export interface Vehicle {
   features: string[];
   inspectionVerified: boolean;
   inspectionDate: string;
-  oil: "none" | "minor";
+  oil: "none" | "minor" | "unknown";
+  gearboxOil?: "none" | "minor" | "unknown";
+  photos?: {
+    id: string;
+    file: string;
+    digest: string;
+    category: string;
+    sourceUrl: string;
+  }[];
+  fetchedAt?: string;
+  report?: {
+    repairs: { part: string; repair: string }[];
+    translationComplete: boolean;
+    originalRetrieved: boolean;
+    files: unknown[];
+  };
   repaired: boolean;
   demo: boolean;
   available: boolean;
@@ -32,6 +47,17 @@ export interface Vehicle {
     url: string;
     approvedBy: string;
     photosEligible: boolean;
+    kind?: "estimated" | "reconstructed";
+    allSurfacesGenerated?: boolean;
+    photoCount?: number;
+    generatedRegions?: {
+      id: string;
+      label: string;
+      position: string;
+      normal: string;
+      generated: boolean;
+      evidencePhotoIds: string[];
+    }[];
   };
 }
 export function vehiclePrice(krw: number, rate: number): number {
@@ -86,13 +112,37 @@ export function quoteAmounts(
   };
 }
 export function publicVehicle(v: Vehicle, rate: number) {
+  const photos = (v.photos || []).filter(
+    (p) => /^[a-f0-9]{32}$/.test(p.id) && p.file === p.id + ".webp",
+  );
+  const estimated = v.asset3d?.kind === "estimated";
+  const requiredRegions = [
+    "body",
+    "roof",
+    "windows",
+    "front",
+    "rear",
+    "wheels",
+    "underbody",
+  ];
+  const modelReview = estimated
+    ? new Set(photos.map((p) => p.digest)).size >= 20 &&
+      new Set(photos.map((p) => p.id)).size >= 20 &&
+      v.asset3d!.allSurfacesGenerated === true &&
+      requiredRegions.every((id) =>
+        v.asset3d!.generatedRegions?.some((r) => r.id === id),
+      ) &&
+      v.asset3d!.generatedRegions!.every(
+        (r) => r.generated && r.evidencePhotoIds.length === 0,
+      )
+    : !!v.asset3d?.approvedBy;
   const modelReady =
     v.inspectionVerified &&
     v.available &&
     v.asset3d?.status === "READY" &&
     v.asset3d.photosEligible &&
     v.asset3d.sourceVersion === v.sourceVersion &&
-    !!v.asset3d.approvedBy &&
+    modelReview &&
     /^\/models\/[a-zA-Z0-9_-]+\.glb$/.test(v.asset3d.url);
   return {
     id: v.id,
@@ -109,14 +159,47 @@ export function publicVehicle(v: Vehicle, rate: number) {
     engine: v.engine,
     seats: v.seats,
     photo: v.photo,
+    photos: photos.map((p) => ({
+      id: p.id,
+      url: `/media/${p.id}.webp`,
+      category: p.category,
+    })),
+    photoCount: photos.length,
+    fetchedAt: v.fetchedAt || null,
     features: v.features,
     inspectionDate: v.inspectionDate,
     oil: v.oil,
+    gearboxOil: v.gearboxOil || (v.demo ? "none" : "unknown"),
+    report: v.report
+      ? {
+          repairs: v.report.repairs.map((r) => ({
+            part: r.part,
+            repair: r.repair,
+          })),
+          translationComplete: v.report.translationComplete,
+          originalRetrieved: v.report.originalRetrieved,
+        }
+      : null,
     repaired: v.repaired,
     demo: v.demo,
     available: v.available,
     options: optionsFor(v),
     canView3D: !!modelReady,
     modelUrl: modelReady ? v.asset3d!.url : null,
+    modelKind: modelReady ? (estimated ? "estimated" : "reconstructed") : null,
+    generatedRegions: modelReady
+      ? (v.asset3d!.generatedRegions || []).map((r) => ({
+          id: r.id,
+          label: r.label,
+          position: r.position,
+          normal: r.normal,
+          generated: r.generated,
+        }))
+      : [],
+    modelStatus: modelReady
+      ? "ready"
+      : photos.length >= 20
+        ? "pending"
+        : "insufficient_photos",
   };
 }

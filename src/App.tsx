@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { languages, translate, money, type Locale } from "./i18n";
+import { VehicleGallery, ProvenanceModel, recordPart } from "./VehicleMedia";
 import type { publicVehicle } from "../server/domain";
 type Car = ReturnType<typeof publicVehicle>;
 type Data = Record<string, any>;
@@ -105,6 +106,15 @@ function Modal({
   );
 }
 function CarImage({ car, large = false }: { car: Car; large?: boolean }) {
+  if (car.photos?.length)
+    return (
+      <img
+        className={`car-photo actual-photo ${large ? "large" : ""}`}
+        src={car.photos[0].url}
+        alt={`${car.make} ${car.model}`}
+        loading={large ? "eager" : "lazy"}
+      />
+    );
   return (
     <div
       role="img"
@@ -364,7 +374,10 @@ export default function App() {
           >
             <CarImage car={car} />
           </button>
-          <span className="sample-tag">{t("sample")}</span>
+          <span className="sample-tag">
+            {t(car.demo ? "sample" : "actualListing")}
+            {car.photoCount ? ` · ${car.photoCount}` : ""}
+          </span>
           <button
             className={`heart icon-btn ${favorites.includes(car.id) ? "active" : ""}`}
             aria-label={t("saved")}
@@ -706,6 +719,12 @@ export default function App() {
           {t("demo")}
         </div>
       )}
+      {config.inventoryPreview && (
+        <div className="demo-banner">
+          <span className="status-dot" />
+          {t("realPreview")}
+        </div>
+      )}
       <div className="utility">
         <div className="container">
           <span>{t("eyebrow")}</span>
@@ -988,7 +1007,8 @@ export default function App() {
           <div className="detail-heading">
             <div>
               <span className="eyebrow">
-                {t("sample")} · {activeCar.year}
+                {t(activeCar.demo ? "sample" : "actualListing")} ·{" "}
+                {activeCar.year}
               </span>
               <h1>
                 {activeCar.make} {activeCar.model}
@@ -1006,19 +1026,30 @@ export default function App() {
           </div>
           <div className="detail-layout">
             <div className="detail-main">
-              <div className="detail-photo">
-                <CarImage car={activeCar} large />
-                {activeCar.canView3D && (
-                  <button
-                    className="btn primary model-button"
-                    onClick={() => setModel(activeCar)}
-                  >
-                    <Box size={17} />
-                    {t("view3d")}
-                  </button>
-                )}
-              </div>
-              <p className="image-caption">{t("illustrative")}</p>
+              {activeCar.photos.length ? (
+                <VehicleGallery
+                  key={activeCar.id}
+                  car={activeCar}
+                  t={t}
+                  onModel={() => setModel(activeCar)}
+                />
+              ) : (
+                <div className="detail-photo">
+                  <CarImage car={activeCar} large />
+                  {activeCar.canView3D && (
+                    <button
+                      className="btn primary model-button"
+                      onClick={() => setModel(activeCar)}
+                    >
+                      <Box size={17} />
+                      {t("view3d")}
+                    </button>
+                  )}
+                </div>
+              )}
+              <p className="image-caption">
+                {t(activeCar.demo ? "illustrative" : "realPhotos")}
+              </p>
               <section className="detail-section">
                 <h2>{t("specs")}</h2>
                 <div className="spec-grid">
@@ -1028,7 +1059,7 @@ export default function App() {
                     ["fuel", t(activeCar.fuel)],
                     ["transmission", t("automatic")],
                     ["engine", activeCar.engine],
-                    ["seats", activeCar.seats],
+                    ["seats", activeCar.seats ?? t("unknown")],
                     ["location", activeCar.location],
                     ["color", t(activeCar.color)],
                   ].map(([k, v]) => (
@@ -1056,18 +1087,37 @@ export default function App() {
                   {t("condition")}
                 </span>
                 <h2>{t("report")}</h2>
-                <div className="notice">{t("sampleReport")}</div>
+                <div className="notice">
+                  {t(activeCar.demo ? "sampleReport" : "sourceRecord")}
+                </div>
+                {activeCar.report && !activeCar.report.translationComplete && (
+                  <p className="notice report-pending">
+                    {t("pendingTranslation")}
+                  </p>
+                )}
                 <div className="report-table">
                   {[
                     ["recordDate", activeCar.inspectionDate],
                     [
                       "engineOil",
-                      t(activeCar.oil === "none" ? "none" : "minor"),
+                      t(
+                        activeCar.oil === "none"
+                          ? "none"
+                          : activeCar.oil === "minor"
+                            ? "minor"
+                            : "unknown",
+                      ),
                     ],
-                    ["gearboxOil", t("none")],
+                    ["gearboxOil", t(activeCar.gearboxOil)],
                     [
                       "repairHistory",
-                      t(activeCar.repaired ? "repaired" : "noRepair"),
+                      t(
+                        activeCar.demo
+                          ? activeCar.repaired
+                            ? "repaired"
+                            : "noRepair"
+                          : "repairsEvidence",
+                      ),
                     ],
                   ].map(([k, v]) => (
                     <div key={k}>
@@ -1076,6 +1126,25 @@ export default function App() {
                     </div>
                   ))}
                 </div>
+                {activeCar.report && (
+                  <div className="report-table">
+                    {activeCar.report.repairs.map((r, i) => (
+                      <div key={i}>
+                        <span>{recordPart(r.part, t)}</span>
+                        <strong>
+                          {t(
+                            r.repair === "weld"
+                              ? "repairWeld"
+                              : r.repair === "exchange" ||
+                                  r.repair === "replace"
+                                ? "repairReplace"
+                                : "unknown",
+                          )}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <p className="fineprint">{t("translationNote")}</p>
               </section>
               <section className="detail-section">
@@ -1589,20 +1658,23 @@ export default function App() {
       )}
       {model && (
         <Modal wide title={t("view3d")} onClose={() => setModel(null)}>
-          <ModelViewer
+          <ProvenanceModel
             car={model}
+            t={t}
             onError={() => {
               setModel(null);
               notify(t("error"));
             }}
           />
-          <p className="fineprint">{t("modelNote")}</p>
+          {model.modelKind !== "estimated" && (
+            <p className="fineprint">{t("modelNote")}</p>
+          )}
         </Modal>
       )}
       {info && (
         <Modal title={t(info)} onClose={() => setInfo(null)}>
           <div className="legal">
-            <p>{t("demo")}</p>
+            <p>{t(config.demo ? "demo" : "realPreview")}</p>
             {info === "terms" ? (
               <>
                 <p>{t("faq1a")}</p>
@@ -1772,23 +1844,6 @@ function ServiceForm({
     </form>
   );
 }
-function ModelViewer({ car, onError }: { car: Car; onError: () => void }) {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    import("@google/model-viewer").catch(onError);
-    const el = ref.current;
-    el?.addEventListener("error", onError);
-    return () => el?.removeEventListener("error", onError);
-  }, [car.id]);
-  return React.createElement("model-viewer", {
-    ref,
-    src: car.modelUrl,
-    alt: car.make + " " + car.model,
-    "camera-controls": true,
-    "touch-action": "pan-y",
-    style: { width: "100%", height: "430px" },
-  });
-}
 
 function Admin({
   data,
@@ -1868,6 +1923,17 @@ function Admin({
           </div>
           <div className="panel">
             <h2>Connection status</h2>
+            <p>
+              Public catalogue preview: original photos are cached on our
+              server. Full inventory and precise photo reconstruction are not
+              connected.
+            </p>
+            <button
+              className="btn outline"
+              onClick={() => mutation("/admin/catalog/refresh", "POST", {})}
+            >
+              Refresh public catalogue and prepare eligible 3D models
+            </button>
             <div className="connection-grid">
               {[
                 ["Inventory feed", data.feedReady],

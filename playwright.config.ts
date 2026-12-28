@@ -22,6 +22,7 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 30000,
     env: {
+      CATALOG_MODE: "demo",
       PORT: "3101",
       DATA_DIR: `.data/tests-${Date.now()}`,
       ADMIN_EMAIL: "operator@example.test",

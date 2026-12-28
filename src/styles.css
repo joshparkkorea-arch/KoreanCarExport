@@ -2872,3 +2872,343 @@ fieldset.stack-actions {
     color: #444;
   }
 }
+/* Original catalogue photography and region-level generated-model provenance. */
+.car-photo.actual-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3/2;
+  object-fit: cover;
+  background: none;
+}
+.vehicle-gallery {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  order: 0;
+}
+.detail-main {
+  min-width: 0;
+}
+.gallery-stage {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #edf0ec;
+  aspect-ratio: 3/2;
+}
+.gallery-original {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.gallery-evidence,
+.gallery-count {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 8px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #173c33;
+}
+.gallery-evidence {
+  top: 16px;
+  left: 16px;
+}
+.gallery-count {
+  bottom: 16px;
+  left: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.gallery-arrow {
+  position: absolute;
+  top: 45%;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  display: grid;
+  place-items: center;
+  color: #173c33;
+  box-shadow: 0 2px 12px #0001;
+}
+.gallery-arrow.previous {
+  left: 12px;
+}
+.gallery-arrow.next {
+  right: 12px;
+}
+.gallery-stage .model-button {
+  bottom: 16px;
+  right: 16px;
+}
+.gallery-thumbnails {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 0 8px;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+.gallery-thumbnails button {
+  position: relative;
+  border: 2px solid transparent;
+  padding: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  min-width: 92px;
+  width: 92px;
+  aspect-ratio: 3/2;
+  background: #edf0ec;
+  scroll-snap-align: start;
+}
+.gallery-thumbnails button.selected {
+  border-color: #17463a;
+}
+.gallery-thumbnails img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gallery-thumbnails small {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
+  padding: 1px 4px;
+  background: #fffd;
+  border-radius: 2px;
+  font-size: 10px;
+}
+.photo-error {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #53675e;
+}
+.report-pending {
+  background: #fff5df !important;
+  border-color: #eed29e !important;
+}
+.generated-disclosure {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #eac879;
+  border-radius: 9px;
+  background: #fff7e6;
+  color: #624610;
+  margin-bottom: 16px;
+}
+.generated-disclosure svg {
+  flex-shrink: 0;
+}
+.generated-disclosure p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.model-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 14px;
+}
+.model-canvas {
+  position: relative;
+  border: 1px solid #dfe5dd;
+  border-radius: 10px;
+  background: linear-gradient(#f0f3ee, #fff);
+  min-width: 0;
+  overflow: hidden;
+}
+.provenance-model {
+  display: block;
+  width: 100%;
+  height: 440px;
+}
+.model-loading {
+  position: absolute;
+  top: 45%;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+  color: #5d7169;
+}
+.generated-hotspot {
+  border: 1px solid #986100;
+  border-radius: 16px;
+  background: #fff2ce;
+  color: #684709;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  box-shadow: 0 2px 7px #0002;
+  opacity: 0;
+  pointer-events: none;
+}
+.generated-hotspot[data-visible] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.generated-hotspot span {
+  font-size: 11px;
+  font-weight: 700;
+}
+.generated-hotspot small {
+  font-size: 10px;
+}
+.generated-hotspot.active {
+  background: #f6c45f;
+  box-shadow: 0 0 0 3px #ffcf7280;
+}
+.model-legend {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 5px 8px;
+  background: #fffc;
+  border-radius: 5px;
+}
+.model-legend i {
+  height: 8px;
+  width: 8px;
+  background: #d29322;
+  border-radius: 50%;
+}
+.model-regions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.model-regions button {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  text-align: start;
+  align-items: center;
+  gap: 5px 8px;
+  background: #fafbf8;
+  border: 1px solid #dde2d8;
+  border-radius: 8px;
+  padding: 9px;
+  font-size: 12px;
+  color: #344f43;
+}
+.model-regions button b {
+  grid-row: span 2;
+  background: #f9dfaa;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #64430a;
+  font-size: 10px;
+}
+.model-regions button small {
+  font-size: 10px;
+  color: #8a5b0d;
+}
+.model-regions button.selected {
+  border-color: #c98c21;
+  background: #fff6e1;
+}
+.model-evidence {
+  margin-top: 18px;
+  border-top: 1px solid #dfe5dd;
+  padding-top: 14px;
+}
+.model-evidence > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.model-evidence > div:first-child span {
+  color: #5e7167;
+}
+.model-evidence > img {
+  display: block;
+  width: 100%;
+  max-height: 290px;
+  object-fit: contain;
+  background: #f2f3ef;
+  border-radius: 8px;
+}
+.model-photo-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-top: 8px;
+}
+.model-photo-strip button {
+  min-width: 65px;
+  width: 65px;
+  border: 2px solid transparent;
+  padding: 0;
+  background: none;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.model-photo-strip button[aria-pressed="true"] {
+  border-color: #1a493e;
+}
+.model-photo-strip img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 3/2;
+  object-fit: cover;
+}
+@media (max-width: 680px) {
+  .model-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .provenance-model {
+    height: 330px;
+  }
+  .model-regions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .gallery-evidence {
+    font-size: 10px;
+    top: 8px;
+    left: 8px;
+  }
+  .gallery-count {
+    bottom: 8px;
+    left: 8px;
+    padding: 5px 8px;
+  }
+  .gallery-stage .model-button {
+    bottom: 8px;
+    right: 8px;
+    font-size: 11px;
+    padding: 9px 10px;
+  }
+  .gallery-thumbnails button {
+    min-width: 72px;
+    width: 72px;
+  }
+  .generated-hotspot small {
+    font-size: 9px;
+  }
+  .generated-disclosure p {
+    font-size: 12px;
+  }
+}

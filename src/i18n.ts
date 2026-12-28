@@ -1,4 +1,5 @@
 import { extras } from "./i18n-extra";
+import { mediaMessages } from "./media-i18n";
 export const languages = {
   en: "English",
   fr: "Français",
@@ -13,6 +14,7 @@ export const languages = {
 };
 export type Locale = keyof typeof languages;
 const en = {
+  ...mediaMessages.en,
   privacyDetail:
     "This preview stores account details, quotations and requests in its database. Passwords are hashed and operator access is restricted. No card details or advertising trackers are used. Please use test information. A public data-controller contact and retention policy must be finalized before real customer use.",
   inventory: "Find a car",
@@ -1245,6 +1247,7 @@ const rows: Record<
 export function translate(locale: Locale, key: string): string {
   if (key === "purchase" || key === "general") key = "contact";
   return (
+    mediaMessages[locale]?.[key] ??
     (locale === "en"
       ? undefined
       : (rows[locale]?.[key as keyof typeof en] ?? extras[locale]?.[key])) ??
@@ -1256,7 +1259,10 @@ export const missingTranslations = Object.fromEntries(
   Object.keys(rows).map((l) => [
     l,
     Object.keys(en).filter(
-      (k) => !(k in rows[l as Exclude<Locale, "en">]) && !(k in extras[l]),
+      (k) =>
+        !(k in rows[l as Exclude<Locale, "en">]) &&
+        !(k in extras[l]) &&
+        !(k in mediaMessages[l]),
     ),
   ]),
 );
