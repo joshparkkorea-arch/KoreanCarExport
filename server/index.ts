@@ -321,7 +321,7 @@ const vehicleDTO = (v: Vehicle) => {
   ) {
     d.canView3D = false;
     d.modelUrl = null;
-    d.modelStatus = "pending";
+    d.modelStatus = "not_available";
   }
   return d;
 };

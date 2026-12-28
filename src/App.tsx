@@ -43,7 +43,12 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { languages, translate, money, type Locale } from "./i18n";
-import { VehicleGallery, ProvenanceModel, recordPart } from "./VehicleMedia";
+import {
+  VehicleGallery,
+  ProvenanceModel,
+  ExteriorPhotoViewer,
+  recordPart,
+} from "./VehicleMedia";
 import type { publicVehicle } from "../server/domain";
 type Car = ReturnType<typeof publicVehicle>;
 type Data = Record<string, any>;
@@ -187,6 +192,7 @@ export default function App() {
   const [adminTab, setAdminTab] = useState("overview");
   const quoteRequest = useRef(0);
   const [model, setModel] = useState<Car | null>(null);
+  const [exterior, setExterior] = useState<Car | null>(null);
   const [busy, setBusy] = useState(false);
   const notify = (m: string) => setToast(m);
   const user = config?.user;
@@ -1032,6 +1038,7 @@ export default function App() {
                   car={activeCar}
                   t={t}
                   onModel={() => setModel(activeCar)}
+                  onExterior={() => setExterior(activeCar)}
                 />
               ) : (
                 <div className="detail-photo">
@@ -1656,6 +1663,15 @@ export default function App() {
           </div>
         </Modal>
       )}
+      {exterior && (
+        <Modal
+          wide
+          title={t("exteriorTitle")}
+          onClose={() => setExterior(null)}
+        >
+          <ExteriorPhotoViewer key={exterior.id} car={exterior} t={t} />
+        </Modal>
+      )}
       {model && (
         <Modal wide title={t("view3d")} onClose={() => setModel(null)}>
           <ProvenanceModel
@@ -1932,7 +1948,7 @@ function Admin({
               className="btn outline"
               onClick={() => mutation("/admin/catalog/refresh", "POST", {})}
             >
-              Refresh public catalogue and prepare eligible 3D models
+              Refresh catalogue and original photos
             </button>
             <div className="connection-grid">
               {[

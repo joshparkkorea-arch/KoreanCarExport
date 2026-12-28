@@ -26,6 +26,7 @@ export interface Vehicle {
     file: string;
     digest: string;
     category: string;
+    viewRole?: "exterior-overview" | "detail";
     sourceUrl: string;
   }[];
   fetchedAt?: string;
@@ -50,6 +51,9 @@ export interface Vehicle {
     kind?: "estimated" | "reconstructed";
     allSurfacesGenerated?: boolean;
     photoCount?: number;
+    reconstructionMethod?: "multi_view";
+    visualMatchApproved?: boolean;
+    evidencePhotoIds?: string[];
     generatedRegions?: {
       id: string;
       label: string;
@@ -115,27 +119,28 @@ export function publicVehicle(v: Vehicle, rate: number) {
   const photos = (v.photos || []).filter(
     (p) => /^[a-f0-9]{32}$/.test(p.id) && p.file === p.id + ".webp",
   );
-  const estimated = v.asset3d?.kind === "estimated";
-  const requiredRegions = [
-    "body",
-    "roof",
-    "windows",
-    "front",
-    "rear",
-    "wheels",
-    "underbody",
-  ];
-  const modelReview = estimated
-    ? new Set(photos.map((p) => p.digest)).size >= 20 &&
-      new Set(photos.map((p) => p.id)).size >= 20 &&
-      v.asset3d!.allSurfacesGenerated === true &&
-      requiredRegions.every((id) =>
-        v.asset3d!.generatedRegions?.some((r) => r.id === id),
-      ) &&
-      v.asset3d!.generatedRegions!.every(
-        (r) => r.generated && r.evidencePhotoIds.length === 0,
-      )
-    : !!v.asset3d?.approvedBy;
+  const photoIds = new Set(photos.map((p) => p.id));
+  const evidence = v.asset3d?.evidencePhotoIds || [];
+  const modelReview =
+    v.asset3d?.kind === "reconstructed" &&
+    v.asset3d.reconstructionMethod === "multi_view" &&
+    v.asset3d.visualMatchApproved === true &&
+    v.asset3d.allSurfacesGenerated !== true &&
+    !!v.asset3d.approvedBy &&
+    photoIds.size >= 20 &&
+    new Set(photos.map((p) => p.digest)).size >= 20 &&
+    new Set(evidence).size >= 4 &&
+    evidence.every((id) => photoIds.has(id));
+  const exteriorFrames = Array.from(
+    new Map(
+      photos
+        .filter(
+          (p) =>
+            p.category === "exterior" && p.viewRole === "exterior-overview",
+        )
+        .map((p) => [p.id, { id: p.id, url: `/media/${p.id}.webp` }]),
+    ).values(),
+  );
   const modelReady =
     v.inspectionVerified &&
     v.available &&
@@ -165,6 +170,8 @@ export function publicVehicle(v: Vehicle, rate: number) {
       category: p.category,
     })),
     photoCount: photos.length,
+    exteriorFrames,
+    canViewExterior: exteriorFrames.length >= 2,
     fetchedAt: v.fetchedAt || null,
     features: v.features,
     inspectionDate: v.inspectionDate,
@@ -186,20 +193,22 @@ export function publicVehicle(v: Vehicle, rate: number) {
     options: optionsFor(v),
     canView3D: !!modelReady,
     modelUrl: modelReady ? v.asset3d!.url : null,
-    modelKind: modelReady ? (estimated ? "estimated" : "reconstructed") : null,
+    modelKind: modelReady ? "reconstructed" : null,
     generatedRegions: modelReady
-      ? (v.asset3d!.generatedRegions || []).map((r) => ({
-          id: r.id,
-          label: r.label,
-          position: r.position,
-          normal: r.normal,
-          generated: r.generated,
-        }))
+      ? (v.asset3d!.generatedRegions || [])
+          .filter((r) => r.generated)
+          .map((r) => ({
+            id: r.id,
+            label: r.label,
+            position: r.position,
+            normal: r.normal,
+            generated: r.generated,
+          }))
       : [],
     modelStatus: modelReady
       ? "ready"
       : photos.length >= 20
-        ? "pending"
+        ? "not_available"
         : "insufficient_photos",
   };
 }

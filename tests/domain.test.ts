@@ -9,6 +9,7 @@ import {
 import { seedVehicles } from "../server/data.js";
 import { missingTranslations } from "../src/i18n.js";
 import { mediaMessages } from "../src/media-i18n.js";
+import { exteriorMessages } from "../src/exterior-i18n.js";
 import type { Vehicle } from "../server/domain.js";
 test("all ten customer languages have every declared UI label", () => {
   for (const [locale, missing] of Object.entries(missingTranslations))
@@ -51,8 +52,33 @@ function estimatedVehicle(): Vehicle {
   };
   return v;
 }
-test("estimated 3D requires twenty distinct photographs, not repeated entries", () => {
+function reconstructedVehicle(): Vehicle {
   const v = estimatedVehicle();
+  v.asset3d = {
+    ...v.asset3d!,
+    kind: "reconstructed",
+    reconstructionMethod: "multi_view",
+    visualMatchApproved: true,
+    approvedBy: "photo-reviewer",
+    allSurfacesGenerated: false,
+    evidencePhotoIds: v.photos!.slice(0, 4).map((p) => p.id),
+    generatedRegions: [],
+  };
+  return v;
+}
+test("generic estimated geometry is rejected even with twenty photos and approval", () => {
+  const v = estimatedVehicle();
+  assert.equal(publicVehicle(v, 1400).canView3D, false);
+  v.asset3d!.approvedBy = "reviewer";
+  v.asset3d!.visualMatchApproved = true;
+  v.asset3d!.reconstructionMethod = "multi_view";
+  v.asset3d!.evidencePhotoIds = v.photos!.slice(0, 4).map((p) => p.id);
+  assert.equal(publicVehicle(v, 1400).canView3D, false);
+  assert.equal(publicVehicle(v, 1400).modelUrl, null);
+  assert.equal(publicVehicle(v, 1400).modelStatus, "not_available");
+});
+test("reviewed reconstruction requires twenty distinct photographs", () => {
+  const v = reconstructedVehicle();
   assert.equal(publicVehicle(v, 1400).canView3D, true);
   assert.equal(
     publicVehicle({ ...v, photos: v.photos!.slice(0, 19) }, 1400).canView3D,
@@ -80,16 +106,34 @@ test("estimated 3D requires twenty distinct photographs, not repeated entries", 
     false,
   );
 });
-test("estimated surfaces must all be labelled without fabricated photo evidence", () => {
-  const v = estimatedVehicle();
-  v.asset3d!.generatedRegions![0].generated = false;
+test("reconstruction requires matching evidence, visual review and current photos", () => {
+  const v = reconstructedVehicle();
+  v.asset3d!.visualMatchApproved = false;
   assert.equal(publicVehicle(v, 1400).canView3D, false);
-  v.asset3d!.generatedRegions![0].generated = true;
-  v.asset3d!.generatedRegions![0].evidencePhotoIds = [v.photos![0].id];
+  v.asset3d!.visualMatchApproved = true;
+  v.asset3d!.evidencePhotoIds = ["unrelated-photo", "b", "c", "d"];
   assert.equal(publicVehicle(v, 1400).canView3D, false);
-  v.asset3d!.generatedRegions![0].evidencePhotoIds = [];
+  v.asset3d!.evidencePhotoIds = v.photos!.slice(0, 4).map((p) => p.id);
   v.asset3d!.sourceVersion = "old-photo-set";
   assert.equal(publicVehicle(v, 1400).canView3D, false);
+});
+test("exterior explorer excludes interior and detail photographs and duplicates", () => {
+  const v = estimatedVehicle();
+  v.photos![0].viewRole = "exterior-overview";
+  v.photos![1].viewRole = "detail";
+  v.photos![2].category = "interior";
+  v.photos![2].viewRole = "exterior-overview";
+  let dto = publicVehicle(v, 1400);
+  assert.equal(dto.canViewExterior, false);
+  assert.equal(dto.exteriorFrames.length, 1);
+  v.photos![3].viewRole = "exterior-overview";
+  v.photos!.push({ ...v.photos![0] });
+  dto = publicVehicle(v, 1400);
+  assert.equal(dto.canViewExterior, true);
+  assert.deepEqual(
+    dto.exteriorFrames.map((p) => p.id),
+    [v.photos![0].id, v.photos![3].id],
+  );
 });
 test("photo and model DTOs reveal only same-site asset paths", () => {
   const dto = publicVehicle(estimatedVehicle(), 1400);
@@ -102,13 +146,14 @@ test("photo and model DTOs reveal only same-site asset paths", () => {
   assert.ok(!JSON.stringify(dto).includes("digest"));
 });
 test("generated-region explanations are present in all ten languages", () => {
-  for (const locale of Object.keys(mediaMessages))
-    for (const key of Object.keys(mediaMessages.en))
-      assert.ok(
-        typeof mediaMessages[locale][key] === "string" &&
-          mediaMessages[locale][key].length > 0,
-        `${locale}:${key}`,
-      );
+  for (const messages of [mediaMessages, exteriorMessages])
+    for (const locale of Object.keys(messages))
+      for (const key of Object.keys(messages.en))
+        assert.ok(
+          typeof messages[locale][key] === "string" &&
+            messages[locale][key].length > 0,
+          `${locale}:${key}`,
+        );
   assert.equal(Object.keys(mediaMessages).length, 10);
 });
 test("KRW conversion applies spread, margin and ceiling exactly once", () => {
@@ -160,16 +205,7 @@ test("public allowlist never contains supplier metadata or KRW cost", () => {
   assert.equal("sourceVersion" in dto, false);
 });
 test("3D is hidden unless eligible, approved, current and safely hosted", () => {
-  const base = {
-    ...seedVehicles[0],
-    asset3d: {
-      status: "READY",
-      sourceVersion: "sample-1",
-      url: "/models/approved.glb",
-      approvedBy: "reviewer",
-      photosEligible: true,
-    },
-  };
+  const base = reconstructedVehicle();
   assert.equal(publicVehicle(base, 1400).canView3D, true);
   for (const change of [
     { status: "GENERATING" },
@@ -180,7 +216,7 @@ test("3D is hidden unless eligible, approved, current and safely hosted", () => 
     { photosEligible: false },
   ]) {
     const dto = publicVehicle(
-      { ...base, asset3d: { ...base.asset3d, ...change } },
+      { ...base, asset3d: { ...base.asset3d!, ...change } },
       1400,
     );
     assert.equal(dto.canView3D, false);

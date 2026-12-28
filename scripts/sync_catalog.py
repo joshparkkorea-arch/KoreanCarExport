@@ -1,4 +1,4 @@
-"""Read public listing pages, cache original photos privately and prepare estimated 3D.
+"""Read public listing pages and cache original photos and exterior view metadata.
 
 No login, token extraction, challenge bypass or arbitrary URL fetching is used.
 Only records with a retrievable original performance report enter the catalogue.
@@ -11,9 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import sqlite3
-import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -91,7 +89,7 @@ def cache_image(item, folder="photos"):
         temp.write_bytes(body)
         temp.replace(path)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    return {"id": asset_id, "file": path.name, "digest": digest, "category": "exterior" if item.get("category_group") == "outside" else "interior" if item.get("category_group") == "inside" else "detail", "sourceUrl": url}
+    return {"id": asset_id, "file": path.name, "digest": digest, "category": "exterior" if item.get("category_group") == "outside" else "interior" if item.get("category_group") == "inside" else "detail", "viewRole": "exterior-overview" if item.get("category_group") == "outside" and item.get("category") == "outside_image" else "detail", "sourceUrl": url}
 
 
 BRANDS = {"기아": "Kia", "현대": "Hyundai", "제네시스": "Genesis", "쉐보레": "Chevrolet", "르노코리아": "Renault", "쌍용": "KG Mobility", "KG모빌리티": "KG Mobility", "벤츠": "Mercedes-Benz", "아우디": "Audi", "폭스바겐": "Volkswagen", "테슬라": "Tesla", "볼보": "Volvo", "토요타": "Toyota", "렉서스": "Lexus", "포르쉐": "Porsche", "미니": "MINI", "랜드로버": "Land Rover"}
@@ -173,7 +171,7 @@ def synchronize(limit):
                 old = json.loads(previous[0])
                 if not old.get("available", True):
                     vehicle["available"] = False
-                if old.get("sourceVersion") == vehicle["sourceVersion"]:
+                if old.get("sourceVersion") == vehicle["sourceVersion"] and (old.get("asset3d") or {}).get("kind") == "reconstructed":
                     vehicle["asset3d"] = old.get("asset3d")
             db.execute("INSERT OR REPLACE INTO vehicles(id,data) VALUES(?,?)", (vehicle["id"], json.dumps(vehicle, ensure_ascii=False)))
             db.commit()
@@ -187,11 +185,8 @@ def synchronize(limit):
     db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('catalog_sync',?)", (json.dumps(status),))
     db.commit()
     db.close()
-    if shutil.which("blender") and success:
-        result = subprocess.run(["blender", "--background", "--factory-startup", "--threads", "2", "--python", str(ROOT / "scripts/generate_models.py"), "--", str(DATA)], cwd=ROOT, capture_output=True, text=True, timeout=300)
-        print(json.dumps({"modelGenerationExit": result.returncode}), flush=True)
-        if result.returncode:
-            (DATA / "model-generation.log").write_text(result.stdout[-5000:] + result.stderr[-2000:])
+    # A photo count never authorizes a generic shape to stand in for this car.
+    # Faithful reconstruction requires a separate reconstruction/review pipeline.
     print(json.dumps(status), flush=True)
     if not success:
         raise SystemExit(1)

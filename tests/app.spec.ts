@@ -23,6 +23,73 @@ const customer = () => ({
   port: "GH-TEM",
   locale: "en",
 });
+test("original exterior photos support arrows, keyboard, dragging and mobile without generic 3D", async ({
+  page,
+}) => {
+  await page.route("**/api/vehicles", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const cars = Array.isArray(body) ? body : body.vehicles;
+    const car = cars.find((v: { id: string }) => v.id === "kce-demo-santafe");
+    car.exteriorFrames = Array.from({ length: 4 }, (_, i) => ({
+      id: `test-angle-${i}`,
+      url: `/images/hero.png?angle=${i}`,
+    }));
+    car.photos = car.exteriorFrames.map(
+      (frame: { id: string; url: string }) => ({
+        ...frame,
+        category: "exterior",
+      }),
+    );
+    car.photoCount = car.photos.length;
+    car.canViewExterior = true;
+    car.canView3D = false;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/cars/kce-demo-santafe");
+  await page
+    .getByRole("button", { name: "View exterior photos", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: "Explore the exterior", exact: true }),
+  ).toBeVisible();
+  await expect(dialog.locator(".exterior-loading")).toHaveCount(0);
+  await expect(dialog.locator("model-viewer")).toHaveCount(0);
+  const frame = dialog.locator(".exterior-original");
+  await expect(frame).toHaveAttribute("src", /angle=0$/);
+  await dialog.getByRole("button", { name: "Next photo", exact: true }).click();
+  await expect(frame).toHaveAttribute("src", /angle=1$/);
+  const stage = dialog.locator(".exterior-stage");
+  await stage.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(frame).toHaveAttribute("src", /angle=2$/);
+  const box = await stage.boundingBox();
+  if (!box) throw new Error("Exterior viewer did not render");
+  await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.65);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width * 0.65 - 43,
+    box.y + box.height * 0.65,
+    { steps: 3 },
+  );
+  await page.mouse.up();
+  await expect(frame).toHaveAttribute("src", /angle=3$/);
+  await dialog.getByRole("slider", { name: "Photo angle" }).focus();
+  await page.keyboard.press("Home");
+  await expect(frame).toHaveAttribute("src", /angle=0$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    dialog.getByText("Original photos only", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
 test("catalog filters, details, quote options and missing freight", async ({
   page,
 }) => {
